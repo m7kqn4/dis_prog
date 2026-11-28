@@ -18,7 +18,6 @@ function readMatrix() {
   return [n.slice(0,3),n.slice(3,6)];
 }
 
-// Three affine payoff functions Vj(t)=a1j*t+a2j*(1-t).
 function makeLines(A) {
   return [0,1,2].map(j=>({slope:A[0][j]-A[1][j],intercept:A[1][j],name:`V${j+1}`}));
 }
@@ -34,7 +33,6 @@ function intersections(lines) {
 }
 const valuesAt=(lines,x)=>lines.map(l=>l.slope*x+l.intercept);
 
-// Original game: maximize the lower envelope.
 function solveOriginal(A) {
   const lines=makeLines(A); let xStar=0,vStar=-Infinity;
   for(const x of intersections(lines)) {
@@ -44,9 +42,6 @@ function solveOriginal(A) {
   return {lines,x1:xStar,value:vStar};
 }
 
-// Dual game: matrix -A^T (3x2).
-// The upper envelope is minimized; its value is -v.
-// q1 is the probability corresponding to the original x1.
 function solveTransposed(A) {
   const lines = [0,1,2].map(j => ({
     slope: (-A[0][j])-(-A[1][j]),
@@ -61,17 +56,14 @@ function solveTransposed(A) {
   return {lines,q1:qStar,value:dualValue};
 }
 
-// Solve two linear equations a*x+b*y=c; d*x+e*y=f.
 function solve2(a,b,d,e,c,f) {
   const det=a*e-b*d;
   if(Math.abs(det)<EPS) return null;
   return [(c*e-b*f)/det,(a*f-c*d)/det];
 }
 
-// Find a feasible optimal original y=(y1,y2,y3).
-// Set y3=1-y1-y2 and enumerate vertices of the feasible polygon.
 function recoverY(A,v) {
-  // Constraints are a*y1+b*y2 <= c.
+
   const C=[
     {a:-1,b:0,c:0}, {a:0,b:-1,c:0}, {a:1,b:1,c:1}
   ];
