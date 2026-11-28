@@ -18,6 +18,7 @@ function readMatrix() {
   return [n.slice(0,3),n.slice(3,6)];
 }
 
+// Three affine payoff functions Vj(t)=a1j*t+a2j*(1-t).
 function makeLines(A) {
   return [0,1,2].map(j=>({slope:A[0][j]-A[1][j],intercept:A[1][j],name:`V${j+1}`}));
 }
@@ -33,6 +34,7 @@ function intersections(lines) {
 }
 const valuesAt=(lines,x)=>lines.map(l=>l.slope*x+l.intercept);
 
+// Original game: maximize the lower envelope.
 function solveOriginal(A) {
   const lines=makeLines(A); let xStar=0,vStar=-Infinity;
   for(const x of intersections(lines)) {
@@ -42,6 +44,9 @@ function solveOriginal(A) {
   return {lines,x1:xStar,value:vStar};
 }
 
+// Dual game: matrix -A^T (3x2).
+// The upper envelope is minimized; its value is -v.
+// y1 is the probability corresponding to the original x1.
 function solveTransposed(A) {
   const lines = [0,1,2].map(j => ({
     slope: (-A[0][j])-(-A[1][j]),
@@ -56,13 +61,17 @@ function solveTransposed(A) {
   return {lines,y1:yStar,value:dualValue};
 }
 
+// Solve two linear equations a*x+b*y=c; d*x+e*y=f.
 function solve2(a,b,d,e,c,f) {
   const det=a*e-b*d;
   if(Math.abs(det)<EPS) return null;
   return [(c*e-b*f)/det,(a*f-c*d)/det];
 }
 
+// Find a feasible optimal original y=(y1,y2,y3).
+// Set y3=1-y1-y2 and enumerate vertices of the feasible polygon.
 function recoverY(A,v) {
+  // Constraints are a*y1+b*y2 <= c.
   const C=[
     {a:-1,b:0,c:0}, {a:0,b:-1,c:0}, {a:1,b:1,c:1}
   ];
@@ -81,31 +90,8 @@ function recoverY(A,v) {
     candidates.push({y,payoffs});
   }
   if(!candidates.length) throw new Error("Не удалось восстановить стратегию y. Проверьте матрицу.");
+  // Select a feasible vertex with the fewest positive probabilities.
   candidates.sort((a,b)=>a.y.filter(z=>z>1e-7).length-b.y.filter(z=>z>1e-7).length);
-  return candidates[0];
-}
-
-function recoverX(A,v) {
-  const C=[
-    {a:-1,b:0,c:0}, {a:0,b:-1,c:0}, {a:1,b:1,c:1}
-  ];
-  for(let j=0;j<3;j++) C.push({
-    a:A[0][j]-A[1][j], b:A[1][j]-A[0][j], c:v-A[0][j]
-  });
-  const candidates=[];
-  for(let i=0;i<C.length;i++) for(let j=i+1;j<C.length;j++) {
-    const p=solve2(C[i].a,C[i].b,C[j].a,C[j].b,C[i].c,C[j].c);
-    if(!p) continue;
-    const [x1,x2]=p, raw=[x1,x2];
-    if(raw.some(z=>z < -1e-7)) continue;
-    const x=raw.map(z=>Math.abs(z)<1e-8?0:z);
-    if(Math.abs(x[0]+x[1]-1)>1e-7) continue;
-    const payoffs=[0,1,2].map(j=>A[0][j]*x[0]+A[1][j]*x[1]);
-    if(payoffs.some(z=>z<v-1e-7)) continue;
-    candidates.push({x,payoffs});
-  }
-  if(!candidates.length) return {x:[1,0],payoffs:[A[0][0],A[0][1],A[0][2]]};
-  candidates.sort((a,b)=>a.x.filter(z=>z>1e-7).length-b.x.filter(z=>z>1e-7).length);
   return candidates[0];
 }
 
@@ -123,55 +109,63 @@ function verify(A,x,y,v) {
 }
 
 function solveGame(A) {
-  const original=solveOriginal(A);
-  const transposed=solveTransposed(A);
-  const v1=original.value;
-  const v2=-transposed.value;
-  const x1=[original.x1,1-original.x1];
-  const y2=[transposed.y1,1-transposed.y1];
-  const y1Result=recoverY(A,v1);
-  const x2Result=recoverX(A,v2);
-  const check1=verify(A,x1,y1Result.y,v1);
-  const check2=verify(A,x2Result.x,y2,v2);
-  return {
-    A,
-    original,
-    transposed,
-    method1:{x:x1,y:y1Result.y,value:v1,check:check1},
-    method2:{x:x2Result.x,y:y2,value:v2,check:check2}
-  };
+  const original=solveOriginal(A), transposed=solveTransposed(A);
+  if(Math.abs(original.value+transposed.value)>2e-6)
+    throw new Error("Графические этапы дали несогласованные значения. Проверьте матрицу.");
+  const v=(original.value-transposed.value)/2;
+  const x1=(original.x1+transposed.y1)/2, x=[x1,1-x1];
+  const yResult=recoverY(A,v);
+  const check=verify(A,x,yResult.y,v);
+  if(!check.success) throw new Error("Проверка найденных стратегий не пройдена.");
+  return {A,original,transposed,x,y:yResult.y,value:v,check};
 }
 
-function drawChart(canvasId,lines,mode,xOptimal,value,labelX) {
+function drawChart(canvasId,lines,mode,xOptimal,value) {
   const canvas=$(canvasId), width=Math.max(270,canvas.clientWidth||440), height=300;
   const dpr=window.devicePixelRatio||1;
   canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
   const ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
-  const p={l:56,r:16,t:18,b:43}, pw=width-p.l-p.r, ph=height-p.t-p.b;
+  const p={l:48,r:16,t:18,b:43}, pw=width-p.l-p.r, ph=height-p.t-p.b;
   const all=[]; lines.forEach(l=>all.push(l.intercept,l.slope+l.intercept)); all.push(value);
   let min=Math.min(...all),max=Math.max(...all);
   if(max-min<1e-8){min-=1;max+=1;}
   const m=(max-min)*.14; min-=m; max+=m;
+
+  // Целочисленный шаг: горизонтальные линии сетки совпадают с целыми подписями.
+  const tickStep=Math.max(1,Math.ceil((max-min)/4));
+  min=Math.floor(min/tickStep)*tickStep;
+  max=Math.ceil(max/tickStep)*tickStep;
+  if(max===min)max=min+tickStep;
+  const yTicks=[];
+  for(let z=min;z<=max;z+=tickStep)yTicks.push(z);
+
   const X=x=>p.l+x*pw, Y=y=>p.t+(max-y)/(max-min)*ph;
   const colors=["#438fbd","#65ad9d","#9a86c5"];
   ctx.clearRect(0,0,width,height);
   ctx.strokeStyle="#e8f0f5";ctx.lineWidth=1;
-  for(let i=0;i<=4;i++){
-    const yy=p.t+ph*i/4,xx=p.l+pw*i/4;
+
+  yTicks.forEach(z=>{
+    const yy=Y(z);
     ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(width-p.r,yy);ctx.stroke();
+  });
+  for(let i=0;i<=4;i++){
+    const xx=p.l+pw*i/4;
     ctx.beginPath();ctx.moveTo(xx,p.t);ctx.lineTo(xx,height-p.b);ctx.stroke();
   }
-  ctx.fillStyle="#8295a3";ctx.font="11px Arial";
-  ctx.textAlign="center";ctx.textBaseline="top";
-  for(let i=0;i<=4;i++)ctx.fillText(fmt(i/4,2),X(i/4),height-p.b+4);
-  ctx.textAlign="right";ctx.textBaseline="middle";
-  for(let i=0;i<=4;i++){const z=max-(max-min)*i/4;ctx.fillText(fmt(z,2),p.l-6,p.t+ph*i/4);}
+
+  ctx.fillStyle="#8295a3";ctx.font="11px Arial";ctx.textAlign="center";
+  for(let i=0;i<=4;i++)ctx.fillText(fmt(i/4,2),X(i/4),height-22);
+  ctx.textAlign="right";
+  yTicks.forEach(z=>ctx.fillText(String(z),p.l-8,Y(z)+4));
+
   lines.forEach((l,i)=>{
     ctx.beginPath();ctx.strokeStyle=colors[i];ctx.lineWidth=2;
     ctx.moveTo(X(0),Y(l.intercept));ctx.lineTo(X(1),Y(l.slope+l.intercept));ctx.stroke();
-    const t=.78;ctx.fillStyle=colors[i];ctx.font="12px Arial";ctx.textAlign="left";ctx.textBaseline="alphabetic";
+    const t=.78;ctx.fillStyle=colors[i];ctx.font="12px Arial";ctx.textAlign="left";
     ctx.fillText(`${mode==="lower"?"V":"U"}${i+1}`,X(t)+5,Y(l.slope*t+l.intercept)-6);
   });
+
+  // Lower envelope for A; upper envelope for A^T.
   ctx.beginPath();ctx.strokeStyle="#244e6a";ctx.lineWidth=3.5;
   for(let i=0;i<=300;i++){
     const t=i/300, vv=valuesAt(lines,t);
@@ -179,12 +173,14 @@ function drawChart(canvasId,lines,mode,xOptimal,value,labelX) {
     if(i===0)ctx.moveTo(X(t),Y(env));else ctx.lineTo(X(t),Y(env));
   }
   ctx.stroke();
+
   ctx.fillStyle="#244e6a";ctx.beginPath();ctx.arc(X(xOptimal),Y(value),5,0,Math.PI*2);ctx.fill();
   ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle="#7ca9c4";ctx.lineWidth=1.2;
   ctx.beginPath();ctx.moveTo(X(xOptimal),Y(value));ctx.lineTo(X(xOptimal),height-p.b);ctx.stroke();
   ctx.beginPath();ctx.strokeStyle="#9ab8ca";ctx.moveTo(p.l,Y(value));ctx.lineTo(width-p.r,Y(value));ctx.stroke();ctx.restore();
-  ctx.fillStyle="#244e6a";ctx.font="bold 11px Arial";ctx.textAlign="center";ctx.textBaseline="alphabetic";
-  ctx.fillText(`${labelX} = ${fmt(xOptimal)}`,X(xOptimal),height-p.b+16);
+
+  ctx.fillStyle="#244e6a";ctx.font="bold 11px Arial";ctx.textAlign="center";
+  ctx.fillText(`${mode==="lower"?"x₁":"y₁"} = ${fmt(xOptimal)}`,X(xOptimal),height-p.b+16);
   ctx.textAlign="left";ctx.fillText(`ур. = ${fmt(value)}`,Math.min(X(xOptimal)+9,width-68),Math.max(13,Y(value)-10));
   ctx.fillStyle="#8295a3";ctx.font="11px Arial";ctx.textAlign="center";
   ctx.fillText(mode==="lower"?"Вероятность x₁":"Вероятность y₁",p.l+pw/2,height-3);
@@ -206,11 +202,11 @@ function renderDetails(s) {
     <p>Пусть x₁ = p, тогда x₂ = 1 − p, где 0 ≤ p ≤ 1. Для каждой чистой стратегии второго игрока получаем линейную функцию Vⱼ(x₁).</p>
     <p>Кандидатами на максимум нижней огибающей являются концы отрезка [0; 1] и точки пересечения прямых, лежащие на этом отрезке.</p>
     <div class="math-line">${candidateRows.map(o=>`x₁ = ${fmt(o.t)}: min(V₁,V₂,V₃) = ${fmt(o.lower)}`).join("<br>")}</div>
-    <p>Наибольшее значение нижней огибающей равно <strong>${fmt(s.method1.value)}</strong>. Оно достигается при x₁ = <strong>${fmt(s.method1.x[0])}</strong>, поэтому x₂ = <strong>${fmt(s.method1.x[1])}</strong>.</p>
-    <p>Оптимальная стратегия первого игрока: <strong>x* = ${vec(s.method1.x)}</strong>. Цена игры: <strong>v = ${fmt(s.method1.value)}</strong>.</p>
+    <p>Наибольшее значение нижней огибающей равно <strong>${fmt(s.value)}</strong>. Оно достигается при x₁ = <strong>${fmt(s.x[0])}</strong>, поэтому x₂ = <strong>${fmt(s.x[1])}</strong>.</p>
+    <p>Оптимальная стратегия первого игрока: <strong>x* = ${vec(s.x)}</strong>. Цена игры: <strong>v = ${fmt(s.value)}</strong>.</p>
     <p>На втором графике рассматривается −Aᵀ: минимум верхней огибающей равен <strong>${fmt(s.transposed.value)}</strong>, то есть <strong>−v</strong>.</p>`;
 
-  const active=s.method1.x.map((p,i)=>p>1e-7?i:-1).filter(i=>i>=0);
+  const active=s.x.map((p,i)=>p>1e-7?i:-1).filter(i=>i>=0);
   const equalities=active.map(i=>
     `A<sub>${i+1}</sub>·y = ${s.A[i].map((a,j)=>`${fmt(a)}y<sub>${j+1}</sub>`).join(" + ")}`
   ).join("<br>");
@@ -219,34 +215,30 @@ function renderDetails(s) {
     <div class="math-line">${equalities}</div>
     <div class="math-line">A·y ≤ v·(1; 1), &nbsp; y₁ + y₂ + y₃ = 1, &nbsp; yⱼ ≥ 0.</div>
     <p>Перебираем вершины области допустимых решений и выбираем допустимую стратегию, обеспечивающую минимальный максимум выигрышей по строкам.</p>
-    <div class="math-line"><strong>y* = ${vec(s.method1.y)}</strong></div>
-    <p>При этой стратегии выигрыши первого игрока для чистых стратегий A₁ и A₂ равны (${s.method1.check.rowPayoffs.map(fmt).join("; ")}). Их максимум равен <strong>${fmt(Math.max(...s.method1.check.rowPayoffs))}</strong>.</p>`;
+    <div class="math-line"><strong>y* = ${vec(s.y)}</strong></div>
+    <p>При этой стратегии выигрыши первого игрока для чистых стратегий A₁ и A₂ равны (${s.check.rowPayoffs.map(fmt).join("; ")}). Их максимум равен <strong>${fmt(Math.max(...s.check.rowPayoffs))}</strong>.</p>`;
+
   $("verification").innerHTML=`
-    <p><strong>Метод 1 (исходная игра):</strong></p>
-    <p>Сумма вероятностей первого игрока: x₁ + x₂ = <strong>${fmt(s.method1.x[0]+s.method1.x[1])}</strong>.</p>
-    <p>Сумма вероятностей второго игрока: y₁ + y₂ + y₃ = <strong>${fmt(s.method1.y.reduce((a,b)=>a+b,0))}</strong>.</p>
-    <div class="math-line">A·y = (${s.method1.check.rowPayoffs.map(fmt).join("; ")}), все значения не превосходят v = ${fmt(s.method1.value)}.</div>
-    <div class="math-line">xᵀ·A = (${s.method1.check.colPayoffs.map(fmt).join("; ")}), все значения не меньше v = ${fmt(s.method1.value)}.</div>
-    <p><strong>Метод 2 (транспонированная игра):</strong></p>
-    <p>Сумма вероятностей первого игрока: x₁ + x₂ = <strong>${fmt(s.method2.x[0]+s.method2.x[1])}</strong>.</p>
-    <p>Сумма вероятностей второго игрока: y₁ + y₂ = <strong>${fmt(s.method2.y.reduce((a,b)=>a+b,0))}</strong>.</p>
-    <div class="math-line">A·y = (${s.method2.check.rowPayoffs.map(fmt).join("; ")}), все значения не превосходят v = ${fmt(s.method2.value)}.</div>
-    <div class="math-line">xᵀ·A = (${s.method2.check.colPayoffs.map(fmt).join("; ")}), все значения не меньше v = ${fmt(s.method2.value)}.</div>
-    <div class="math-line"><strong>Проверка пройдена:</strong> стратегии удовлетворяют условиям оптимальности.</div>`;
+    <p>Сумма вероятностей первого игрока: x₁ + x₂ = <strong>${fmt(s.x[0]+s.x[1])}</strong>.</p>
+    <p>Сумма вероятностей второго игрока: y₁ + y₂ + y₃ = <strong>${fmt(s.y.reduce((a,b)=>a+b,0))}</strong>.</p>
+    <div class="math-line">A·y = (${s.check.rowPayoffs.map(fmt).join("; ")}), все значения не превосходят v = ${fmt(s.value)}.</div>
+    <div class="math-line">xᵀ·A = (${s.check.colPayoffs.map(fmt).join("; ")}), все значения не меньше v = ${fmt(s.value)}.</div>
+    <div class="math-line"><strong>Проверка пройдена:</strong> стратегии удовлетворяют условиям оптимальности, цена игры равна ${fmt(s.value)}.</div>`;
 }
+
 function renderSolution(s){
   renderDetails(s);
   requestAnimationFrame(()=>{
-    drawChart("chartOriginal",s.original.lines,"lower",s.method1.x[0],s.method1.value,"x₁");
-    drawChart("chartTransposed",s.transposed.lines,"upper",s.transposed.y1,s.transposed.value,"y₁");
+    drawChart("chartOriginal",s.original.lines,"lower",s.x[0],s.value);
+    drawChart("chartTransposed",s.transposed.lines,"upper",s.transposed.y1,s.transposed.value);
   });
 }
 function renderResult(s){
   $("resultPanel").hidden=false;
   $("details").hidden=true;
-  $("xResult").textContent=`x* = ${vec(s.method1.x)}`;
-  $("yResult").textContent=`y* = ${vec(s.method1.y)}`;
-  $("valueResult").textContent=fmt(s.method1.value);
+  $("xResult").textContent=`x* = ${vec(s.x)}`;
+  $("yResult").textContent=`y* = ${vec(s.y)}`;
+  $("valueResult").textContent=fmt(s.value);
   $("detailsBtn").setAttribute("aria-expanded","false");
   $("detailsButtonText").textContent="Развернуть решение";
 }
@@ -263,7 +255,7 @@ $("solveBtn").addEventListener("click",()=>{
   }
 });
 $("exampleBtn").addEventListener("click",()=>{
-  [4,2,6,1,5,3].forEach((v,i)=>$(["a11","a12","a13","a21","a22","a23"][i]).value=v);
+  [4,2,6,1,5,3].forEach((v,i)=>$([ "a11","a12","a13","a21","a22","a23"][i]).value=v);
   $("error").textContent="";
 });
 $("detailsBtn").addEventListener("click",()=>{
