@@ -329,7 +329,7 @@ function renderDetails(s){
   $("formulaOriginal").innerHTML=s.original.lines.map((l,j)=>
     `<div class="formula-item"><strong>Стратегия B${j+1}</strong>V<sub>${j+1}</sub>(x₁) = ${fmt(s.A[0][j])}x₁ + ${fmt(s.A[1][j])}(1 − x₁)</div>`).join("");
   $("formulaTransposed").innerHTML=s.transposed.lines.map((l,j)=>
-    `<div class="formula-item"><strong>Строка Aᵀ${j+1}</strong>U<sub>${j+1}</sub>(y₁) = ${fmt(s.transposed.T[j][0])}y₁ + ${fmt(s.transposed.T[j][1])}(1 − y₁)</div>`).join("");
+    `<div class="formula-item"><strong>Стратегия Aᵀ${j+1}</strong>U<sub>${j+1}</sub>(y₁) = ${fmt(s.transposed.T[j][0])}y₁ + ${fmt(s.transposed.T[j][1])}(1 − y₁)</div>`).join("");
   $("originalExplanation").innerHTML=methodExplanation(s.methodOriginal,"original",s.A);
   $("transposedExplanation").innerHTML=methodExplanation(s.methodTransposed,"transposed",s.A);
 }
@@ -338,7 +338,6 @@ function renderSolution(s){
   renderDetails(s);
   requestAnimationFrame(()=>{
     drawChart("chartOriginal",s.original.lines,"lower",s.methodOriginal.x[0],s.original.value,"v₁","x");
-    // Во втором графике по горизонтали y1 — вероятность стратегии второго игрока в игре Aᵀ.
     drawChart("chartTransposed",s.transposed.lines,"upper",s.methodTransposed.y[0],s.transposed.value,"v₂","y");
   });
 }
