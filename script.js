@@ -26,7 +26,7 @@ function makeLines(A) {
 
 function intersections(lines) {
   const xs=[0,1];
-  for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) {
+  for(let i=0;i<=4;i++){const z=max-(max-min)*i/4;ctx.fillText(fmt(Math.round(z),0),p.l-8,p.t+ph*i/4+4);} {
     const d=lines[i].slope-lines[j].slope;
     if(Math.abs(d)<EPS) continue;
     const x=(lines[j].intercept-lines[i].intercept)/d;
