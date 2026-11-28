@@ -1,4 +1,3 @@
-
 "use strict";
 const $ = id => document.getElementById(id);
 const EPS = 1e-9;
@@ -9,7 +8,6 @@ function fmt(n, digits=4) {
   if (Math.abs(n-1)<EPS) n=1;
   return Number(n.toFixed(digits)).toString().replace('.', ',');
 }
-
 const vec = a => "(" + a.map(x=>fmt(x)).join("; ") + ")";
 
 function readMatrix() {
@@ -23,10 +21,9 @@ function readMatrix() {
 function makeLines(A) {
   return [0,1,2].map(j=>({slope:A[0][j]-A[1][j],intercept:A[1][j],name:`V${j+1}`}));
 }
-
 function intersections(lines) {
   const xs=[0,1];
-  for(let i=0;i<=4;i++){const z=max-(max-min)*i/4;ctx.fillText(fmt(Math.round(z),0),p.l-8,p.t+ph*i/4+4);} {
+  for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) {
     const d=lines[i].slope-lines[j].slope;
     if(Math.abs(d)<EPS) continue;
     const x=(lines[j].intercept-lines[i].intercept)/d;
@@ -34,7 +31,6 @@ function intersections(lines) {
   }
   return [...new Set(xs.map(x=>Number(x.toFixed(12))))];
 }
-
 const valuesAt=(lines,x)=>lines.map(l=>l.slope*x+l.intercept);
 
 function solveOriginal(A) {
@@ -50,14 +46,14 @@ function solveTransposed(A) {
   const lines = [0,1,2].map(j => ({
     slope: (-A[0][j])-(-A[1][j]),
     intercept: -A[1][j],
-    name: `W${j+1}`
+    name: `U${j+1}`
   }));
-  let qStar=0, dualValue=Infinity;
-  for(const q of intersections(lines)) {
-    const w=Math.max(...valuesAt(lines,q));
-    if(w<dualValue-EPS) {qStar=q;dualValue=w;}
+  let yStar=0, dualValue=Infinity;
+  for(const y of intersections(lines)) {
+    const w=Math.max(...valuesAt(lines,y));
+    if(w<dualValue-EPS) {yStar=y;dualValue=w;}
   }
-  return {lines,q1:qStar,value:dualValue};
+  return {lines,y1:yStar,value:dualValue};
 }
 
 function solve2(a,b,d,e,c,f) {
@@ -107,7 +103,7 @@ function solveGame(A) {
   if(Math.abs(original.value+transposed.value)>2e-6)
     throw new Error("Графические этапы дали несогласованные значения. Проверьте матрицу.");
   const v=(original.value-transposed.value)/2;
-  const x1=(original.x1+transposed.q1)/2, x=[x1,1-x1];
+  const x1=(original.x1+transposed.y1)/2, x=[x1,1-x1];
   const yResult=recoverY(A,v);
   const check=verify(A,x,yResult.y,v);
   if(!check.success) throw new Error("Проверка найденных стратегий не пройдена.");
@@ -120,143 +116,52 @@ function drawChart(canvasId,lines,mode,xOptimal,value) {
   canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
   const ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
   const p={l:48,r:16,t:18,b:43}, pw=width-p.l-p.r, ph=height-p.t-p.b;
-
-  const all=[];
-  lines.forEach(l=>all.push(l.intercept,l.slope+l.intercept));
-  all.push(value);
-
+  const all=[]; lines.forEach(l=>all.push(l.intercept,l.slope+l.intercept)); all.push(value);
   let min=Math.min(...all),max=Math.max(...all);
   if(max-min<1e-8){min-=1;max+=1;}
-  const m=(max-min)*.14;
-  min-=m;
-  max+=m;
-
-  const roughStep=(max-min)/4;
-  const magnitude=Math.pow(10,Math.floor(Math.log10(Math.max(roughStep,1))));
-  const normalized=roughStep/magnitude;
-  const niceFactor=normalized<=1?1:normalized<=2?2:normalized<=5?5:10;
-  const tickStep=Math.max(1,niceFactor*magnitude);
-
-  min=Math.floor(min/tickStep)*tickStep;
-  max=Math.ceil(max/tickStep)*tickStep;
-
-  if(max-min<tickStep){
-    min-=tickStep;
-    max+=tickStep;
-  }
-
-  const yTicks=[];
-  for(let z=min;z<=max+tickStep*1e-8;z+=tickStep){
-    yTicks.push(Math.round(z));
-  }
-
-  const X=x=>p.l+x*pw;
-  const Y=y=>p.t+(max-y)/(max-min)*ph;
+  const m=(max-min)*.14; min-=m; max+=m;
+  const X=x=>p.l+x*pw, Y=y=>p.t+(max-y)/(max-min)*ph;
   const colors=["#438fbd","#65ad9d","#9a86c5"];
-
   ctx.clearRect(0,0,width,height);
-  ctx.strokeStyle="#e8f0f5";
-  ctx.lineWidth=1;
-
-  yTicks.forEach(z=>{
-    const yy=Y(z);
-    ctx.beginPath();
-    ctx.moveTo(p.l,yy);
-    ctx.lineTo(width-p.r,yy);
-    ctx.stroke();
-  });
-
+  ctx.strokeStyle="#e8f0f5";ctx.lineWidth=1;
   for(let i=0;i<=4;i++){
-    const xx=p.l+pw*i/4;
-    ctx.beginPath();
-    ctx.moveTo(xx,p.t);
-    ctx.lineTo(xx,height-p.b);
-    ctx.stroke();
+    const yy=p.t+ph*i/4,xx=p.l+pw*i/4;
+    ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(width-p.r,yy);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(xx,p.t);ctx.lineTo(xx,height-p.b);ctx.stroke();
   }
-
-  ctx.fillStyle="#8295a3";
-  ctx.font="11px Arial";
-  ctx.textAlign="center";
-
-  for(let i=0;i<=4;i++){
-    ctx.fillText(fmt(i/4,2),X(i/4),height-22);
-  }
-
+  ctx.fillStyle="#8295a3";ctx.font="11px Arial";ctx.textAlign="center";
+  for(let i=0;i<=4;i++)ctx.fillText(fmt(i/4,2),X(i/4),height-22);
   ctx.textAlign="right";
-  yTicks.forEach(z=>{
-    ctx.fillText(String(z),p.l-8,Y(z)+4);
-  });
-
+  for(let i=0;i<=4;i++){const z=max-(max-min)*i/4;ctx.fillText(fmt(z,2),p.l-8,p.t+ph*i/4+4);}
   lines.forEach((l,i)=>{
-    ctx.beginPath();
-    ctx.strokeStyle=colors[i];
-    ctx.lineWidth=2;
-    ctx.moveTo(X(0),Y(l.intercept));
-    ctx.lineTo(X(1),Y(l.slope+l.intercept));
-    ctx.stroke();
-
-    const t=.78;
-    ctx.fillStyle=colors[i];
-    ctx.font="12px Arial";
-    ctx.textAlign="left";
-    ctx.fillText(`${mode==="lower"?"V":"W"}${i+1}`,X(t)+5,Y(l.slope*t+l.intercept)-6);
+    ctx.beginPath();ctx.strokeStyle=colors[i];ctx.lineWidth=2;
+    ctx.moveTo(X(0),Y(l.intercept));ctx.lineTo(X(1),Y(l.slope+l.intercept));ctx.stroke();
+    const t=.78;ctx.fillStyle=colors[i];ctx.font="12px Arial";ctx.textAlign="left";
+    ctx.fillText(`${mode==="lower"?"V":"U"}${i+1}`,X(t)+5,Y(l.slope*t+l.intercept)-6);
   });
-
-  ctx.beginPath();
-  ctx.strokeStyle="#244e6a";
-  ctx.lineWidth=3.5;
-
+  ctx.beginPath();ctx.strokeStyle="#244e6a";ctx.lineWidth=3.5;
   for(let i=0;i<=300;i++){
     const t=i/300, vv=valuesAt(lines,t);
     const env=mode==="lower"?Math.min(...vv):Math.max(...vv);
-    if(i===0)ctx.moveTo(X(t),Y(env));
-    else ctx.lineTo(X(t),Y(env));
+    if(i===0)ctx.moveTo(X(t),Y(env));else ctx.lineTo(X(t),Y(env));
   }
-
   ctx.stroke();
-
-  ctx.fillStyle="#244e6a";
-  ctx.beginPath();
-  ctx.arc(X(xOptimal),Y(value),5,0,Math.PI*2);
-  ctx.fill();
-
-  ctx.save();
-  ctx.setLineDash([5,4]);
-  ctx.strokeStyle="#7ca9c4";
-  ctx.lineWidth=1.2;
-
-  ctx.beginPath();
-  ctx.moveTo(X(xOptimal),Y(value));
-  ctx.lineTo(X(xOptimal),height-p.b);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.strokeStyle="#9ab8ca";
-  ctx.moveTo(p.l,Y(value));
-  ctx.lineTo(width-p.r,Y(value));
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.fillStyle="#244e6a";
-  ctx.font="bold 11px Arial";
-  ctx.textAlign="center";
-  ctx.fillText(`${mode==="lower"?"x₁":"q₁"} = ${fmt(xOptimal)}`,X(xOptimal),height-p.b+16);
-
-  ctx.textAlign="left";
-  ctx.fillText(`ур. = ${fmt(value)}`,Math.min(X(xOptimal)+9,width-68),Math.max(13,Y(value)-10));
-
-  ctx.fillStyle="#8295a3";
-  ctx.font="11px Arial";
-  ctx.textAlign="center";
-  ctx.fillText(mode==="lower"?"Вероятность x₁":"Вероятность q₁",p.l+pw/2,height-3);
+  ctx.fillStyle="#244e6a";ctx.beginPath();ctx.arc(X(xOptimal),Y(value),5,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle="#7ca9c4";ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(X(xOptimal),Y(value));ctx.lineTo(X(xOptimal),height-p.b);ctx.stroke();
+  ctx.beginPath();ctx.strokeStyle="#9ab8ca";ctx.moveTo(p.l,Y(value));ctx.lineTo(width-p.r,Y(value));ctx.stroke();ctx.restore();
+  ctx.fillStyle="#244e6a";ctx.font="bold 11px Arial";ctx.textAlign="center";
+  ctx.fillText(`${mode==="lower"?"x₁":"y₁"} = ${fmt(xOptimal)}`,X(xOptimal),height-p.b+16);
+  ctx.textAlign="left";ctx.fillText(`ур. = ${fmt(value)}`,Math.min(X(xOptimal)+9,width-68),Math.max(13,Y(value)-10));
+  ctx.fillStyle="#8295a3";ctx.font="11px Arial";ctx.textAlign="center";
+  ctx.fillText(mode==="lower"?"Вероятность x₁":"Вероятность y₁",p.l+pw/2,height-3);
 }
 
 function renderDetails(s) {
   $("formulaOriginal").innerHTML=s.A[0].map((a,j)=>
     `<div class="formula-item"><strong>Стратегия B${j+1}</strong>V<sub>${j+1}</sub>(x₁) = ${fmt(a)}x₁ + ${fmt(s.A[1][j])}(1 − x₁)</div>`).join("");
-
   $("formulaTransposed").innerHTML=s.A[0].map((a,j)=>
-    `<div class="formula-item"><strong>Стратегия A${j+1}</strong>W<sub>${j+1}</sub>(q₁) = −${fmt(a)}q₁ − ${fmt(s.A[1][j])}(1 − q₁)</div>`).join("");
+    `<div class="formula-item"><strong>Стратегия A${j+1}</strong>U<sub>${j+1}</sub>(y₁) = −${fmt(a)}y₁ − ${fmt(s.A[1][j])}(1 − y₁)</div>`).join("");
 
   const candidates=s.original.lines;
   const pts=intersections(candidates);
@@ -264,7 +169,6 @@ function renderDetails(s) {
     const vals=valuesAt(candidates,t), lower=Math.min(...vals);
     return {t,lower};
   }).sort((a,b)=>a.t-b.t);
-
   $("candidateExplanation").innerHTML=`
     <p>Пусть x₁ = p, тогда x₂ = 1 − p, где 0 ≤ p ≤ 1. Для каждой чистой стратегии второго игрока получаем линейную функцию Vⱼ(x₁).</p>
     <p>Кандидатами на максимум нижней огибающей являются концы отрезка [0; 1] и точки пересечения прямых, лежащие на этом отрезке.</p>
@@ -277,7 +181,6 @@ function renderDetails(s) {
   const equalities=active.map(i=>
     `A<sub>${i+1}</sub>·y = ${s.A[i].map((a,j)=>`${fmt(a)}y<sub>${j+1}</sub>`).join(" + ")}`
   ).join("<br>");
-
   $("yCalculation").innerHTML=`
     <p>Стратегия второго игрока находится в исходной игре. Ищем вероятности y₁, y₂, y₃, для которых y₁ + y₂ + y₃ = 1, yⱼ ≥ 0, а ожидаемый выигрыш первого игрока при каждой его чистой стратегии не превосходит v.</p>
     <div class="math-line">${equalities}</div>
@@ -285,7 +188,6 @@ function renderDetails(s) {
     <p>Перебираем вершины области допустимых решений и выбираем допустимую стратегию, обеспечивающую минимальный максимум выигрышей по строкам.</p>
     <div class="math-line"><strong>y* = ${vec(s.y)}</strong></div>
     <p>При этой стратегии выигрыши первого игрока для чистых стратегий A₁ и A₂ равны (${s.check.rowPayoffs.map(fmt).join("; ")}). Их максимум равен <strong>${fmt(Math.max(...s.check.rowPayoffs))}</strong>.</p>`;
-
   $("verification").innerHTML=`
     <p>Сумма вероятностей первого игрока: x₁ + x₂ = <strong>${fmt(s.x[0]+s.x[1])}</strong>.</p>
     <p>Сумма вероятностей второго игрока: y₁ + y₂ + y₃ = <strong>${fmt(s.y.reduce((a,b)=>a+b,0))}</strong>.</p>
@@ -293,25 +195,28 @@ function renderDetails(s) {
     <div class="math-line">xᵀ·A = (${s.check.colPayoffs.map(fmt).join("; ")}), все значения не меньше v = ${fmt(s.value)}.</div>
     <div class="math-line"><strong>Проверка пройдена:</strong> стратегии удовлетворяют условиям оптимальности, цена игры равна ${fmt(s.value)}.</div>`;
 }
-
 function renderSolution(s){
   renderDetails(s);
   requestAnimationFrame(()=>{
     drawChart("chartOriginal",s.original.lines,"lower",s.x[0],s.value);
-    drawChart("chartTransposed",s.transposed.lines,"upper",s.transposed.q1,s.transposed.value);
+    drawChart("chartTransposed",s.transposed.lines,"upper",s.transposed.y1,s.transposed.value);
   });
 }
-
 function renderResult(s){
   $("resultPanel").hidden=false;
   $("details").hidden=true;
+
   $("xResult").textContent=`x* = ${vec(s.x)}`;
   $("yResult").textContent=`y* = ${vec(s.y)}`;
   $("valueResult").textContent=fmt(s.value);
+
+  $("xResultTransposed").textContent=`x* = ${vec(s.x)}`;
+  $("yResultTransposed").textContent=`y* = ${vec(s.y)}`;
+  $("valueResultTransposed").textContent=fmt(s.value);
+
   $("detailsBtn").setAttribute("aria-expanded","false");
   $("detailsButtonText").textContent="Развернуть решение";
 }
-
 $("solveBtn").addEventListener("click",()=>{
   $("error").textContent="";
   try{
@@ -324,12 +229,10 @@ $("solveBtn").addEventListener("click",()=>{
     $("error").textContent=e.message||"Не удалось решить игру.";
   }
 });
-
 $("exampleBtn").addEventListener("click",()=>{
   [4,2,6,1,5,3].forEach((v,i)=>$(["a11","a12","a13","a21","a22","a23"][i]).value=v);
   $("error").textContent="";
 });
-
 $("detailsBtn").addEventListener("click",()=>{
   const opening=$("details").hidden;
   $("details").hidden=!opening;
@@ -340,9 +243,7 @@ $("detailsBtn").addEventListener("click",()=>{
     $("details").scrollIntoView({behavior:"smooth",block:"start"});
   }
 });
-
 window.addEventListener("resize",()=>{
   if(currentSolution&&!$("details").hidden) renderSolution(currentSolution);
 });
-
 $("solveBtn").click();
