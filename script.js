@@ -30,7 +30,6 @@ function intersections(lines) {
 }
 const valuesAt = (lines,x) => lines.map(l => l.slope*x+l.intercept);
 
-// Метод 1: исходная матрица A (2x3). Максимизируем нижнюю огибающую.
 function solveOriginal(A) {
   const lines = [0,1,2].map(j => ({
     slope: A[0][j]-A[1][j], intercept: A[1][j], name: `V${j+1}`
@@ -43,8 +42,7 @@ function solveOriginal(A) {
   return {lines, x1, x:[x1,1-x1], value};
 }
 
-// Метод 2: положительная транспонированная матрица A^T (3x2).
-// Минимизируем верхнюю огибающую; переменная графика — y1.
+
 function solveTransposed(A) {
   const T = [0,1,2].map(j => [A[0][j], A[1][j]]);
   const lines = T.map((row,j) => ({
@@ -64,9 +62,7 @@ function solve2(a,b,d,e,c,f) {
   return [(c*e-b*f)/det, (a*f-c*d)/det];
 }
 
-// Общий перебор вершин для стратегии игрока с тремя чистыми стратегиями.
-// В исходной игре это y: A·y ≤ v. В игре Aᵀ это x: A·x ≥ v.
-// matrix всегда имеет размер 3×2; strategy — вероятности трёх чистых стратегий.
+
 function recoverThreeStrategy(matrix, threshold, relation) {
   const rowCount = matrix.length;
   const colCount = matrix[0].length;
@@ -133,7 +129,6 @@ function verifyTransposed(T,x,y,v) {
 }
 
 function solveGame(A) {
-  // Метод 1: исходная матрица A (2x3).
   const original=solveOriginal(A);
   const transposedA=[0,1,2].map(j=>[A[0][j],A[1][j]]);
   const yOriginal=recoverThreeStrategy(transposedA,original.value,"le");
@@ -141,7 +136,6 @@ function solveGame(A) {
   if (!checkOriginal.success) throw new Error("Проверка решения исходной матрицы не пройдена.");
   const methodOriginal={x:original.x,y:yOriginal.strategy,value:original.value,check:checkOriginal};
 
-  // Метод 2: транспонированная матрица A^T (3x2), решаем как отдельную игру.
   const transposed=solveTransposed(A);
   const xTransposed=recoverThreeStrategy(transposed.T,transposed.value,"ge");
   const checkTransposed=verifyTransposed(transposed.T,xTransposed.strategy,transposed.y,transposed.value);
@@ -171,7 +165,6 @@ function drawChart(canvasId,lines,mode,optimal,value,valueSymbol="v",variableSym
   const colors=["#438fbd","#65ad9d","#9a86c5"];
   ctx.clearRect(0,0,width,height);
 
-  // Сетка и деления: каждая подпись стоит точно на своей горизонтальной линии.
   ctx.strokeStyle="#e8f0f5"; ctx.lineWidth=1;
   yTicks.forEach(z=>{
     const yy=Y(z);
@@ -183,7 +176,7 @@ function drawChart(canvasId,lines,mode,optimal,value,valueSymbol="v",variableSym
     const xx=X(i/4);
     ctx.beginPath(); ctx.moveTo(xx,p.t); ctx.lineTo(xx,height-p.b); ctx.stroke();
   }
-  // Оси и деления X.
+
   ctx.strokeStyle="#8ca1af"; ctx.lineWidth=1.2;
   ctx.beginPath(); ctx.moveTo(p.l,p.t); ctx.lineTo(p.l,height-p.b); ctx.lineTo(width-p.r,height-p.b); ctx.stroke();
   ctx.fillStyle="#647d8d"; ctx.font="11px Arial"; ctx.textAlign="right";
@@ -195,7 +188,6 @@ function drawChart(canvasId,lines,mode,optimal,value,valueSymbol="v",variableSym
     ctx.fillStyle="#647d8d"; ctx.fillText(fmt(i/4,2),xx,height-22);
   }
 
-  // Три функции.
   lines.forEach((l,i)=>{
     ctx.beginPath(); ctx.strokeStyle=colors[i]; ctx.lineWidth=2;
     ctx.moveTo(X(0),Y(l.intercept)); ctx.lineTo(X(1),Y(l.slope+l.intercept)); ctx.stroke();
@@ -203,7 +195,7 @@ function drawChart(canvasId,lines,mode,optimal,value,valueSymbol="v",variableSym
     ctx.fillText(`${mode==="lower"?"V":"U"}${i+1}`,X(t)+5,Y(l.slope*t+l.intercept)-6);
   });
 
-  // Огибающая и точка оптимума.
+
   ctx.beginPath(); ctx.strokeStyle="#244e6a"; ctx.lineWidth=3.5;
   for(let i=0;i<=300;i++){
     const t=i/300, vv=valuesAt(lines,t);
@@ -212,7 +204,6 @@ function drawChart(canvasId,lines,mode,optimal,value,valueSymbol="v",variableSym
   }
   ctx.stroke();
 
-  // Горизонталь оптимального значения до оси Y и специальное деление v.
   const yOpt=Y(value), xOpt=X(optimal);
   ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle="#7ca9c4"; ctx.lineWidth=1.3;
   ctx.beginPath(); ctx.moveTo(xOpt,yOpt); ctx.lineTo(p.l,yOpt); ctx.stroke();
@@ -260,7 +251,6 @@ function signedTerm(coef, variable) {
   return `${coef<0?"−":""}${abs}${variable}`;
 }
 
-// Показывает только то равенство функций, которое задаёт оптимальную точку графика.
 function graphEqualization(lines, variable, optimum, value, prefix) {
   const vals=valuesAt(lines,optimum);
   let pair=null, best=Infinity;
@@ -281,7 +271,6 @@ function graphEqualization(lines, variable, optimum, value, prefix) {
     <p>Подставляем найденное значение в одну из функций: <strong>${prefix}${i+1} = ${fmt(value)}</strong>.</p>`;
 }
 
-// Для трёхкомпонентной стратегии показываем равенство выигрышей по двум стратегиям из её носителя.
 function supportEqualization(matrix, strategy, playerLabel, opponentLabel) {
   const support=strategy.map((z,i)=>z>1e-7?i:-1).filter(i=>i>=0);
   if(support.length===1) return `<p>${playerLabel} использует чистую стратегию ${opponentLabel}${support[0]+1}: её вероятность равна 1, остальные равны 0.</p>`;
